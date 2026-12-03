@@ -1,0 +1,35 @@
+{
+  "version": "debate-corpus-2026.12-v1",
+  "items": [
+    {
+      "id": "travel-policy-4.2",
+      "title": "Travel policy 4.2: economy cap",
+      "text": "Flights above the economy cap need a pre-approved exception. Exceptions are granted by finance before travel, not after."
+    },
+    {
+      "id": "travel-policy-4.4",
+      "title": "Travel policy 4.4: contractors",
+      "text": "Remote contractors follow the same cap as employees unless their contract grants a travel exception clause."
+    },
+    {
+      "id": "contract-clause-7",
+      "title": "Contract clause 7: travel exceptions",
+      "text": "Clause 7 grants a travel exception for medical travel only. It does not cover business or client travel."
+    },
+    {
+      "id": "finance-memo-2026-03",
+      "title": "Finance memo, March 2026",
+      "text": "Exceptions were paused for the second quarter pending an audit. Requests are queued for review."
+    },
+    {
+      "id": "ticket-4412",
+      "title": "Support ticket 4412",
+      "text": "The contractor flew to resolve a client outage. The client sign-off is attached to the ticket."
+    },
+    {
+      "id": "audit-note-11",
+      "title": "Audit note 11",
+      "text": "Escalate when the policy and the contract disagree, because neither document alone settles the exception."
+    }
+  ]
+}
