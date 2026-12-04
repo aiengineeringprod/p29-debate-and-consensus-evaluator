@@ -8,6 +8,7 @@ import type { LucideIcon } from "lucide-react";
 import DebateStage, { RoundTimeline } from "./DebateStage";
 import Knowledge from "./Knowledge";
 import Quiz from "./Quiz";
+import BookLink from "./BookLink";
 import {
   budgetMeters, describeDebate, eventsOfKind, formatFlag, formatMs, formatReason, formatStatus, inRange, KIND_LABELS,
   shortId, validatePurpose, validateQuestion, verdictHeadline,
@@ -17,7 +18,7 @@ import type {
   ApiOperation, DebaterInfo, Debate, DebateEvent, OpsSummary, ScenarioInfo, Session,
 } from "./types";
 
-const KNOWLEDGE_PAGES = ["About this Project", "Code Explained", "Tools & Frameworks", "Term Glossary", "API Explorer"];
+const KNOWLEDGE_PAGES = ["About this Project", "From the Book", "Code Explained", "Tools & Frameworks", "Term Glossary", "API Explorer"];
 const WRITER_ROLES = ["operator", "steward"];
 const DEFAULT_LIMITS = { rounds: 3, threshold: 0.66, tokens: 6000, deadline: 10, retries: 2 };
 const REDUCED_MOTION = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
@@ -401,6 +402,7 @@ export default function App() {
         </section>}
 
         {KNOWLEDGE_PAGES.includes(page) && page !== "API Explorer" && <Knowledge page={page} module={module} setModule={setModule} source={source} />}
+        {page === "From the Book" && <BookLink />}
         {page === "Check My Understanding" && <Quiz />}
         <footer><span>P29 / Debate and Consensus Evaluator</span><span>Learning project. Scripted debaters by default. No production certification.</span></footer>
       </main>
