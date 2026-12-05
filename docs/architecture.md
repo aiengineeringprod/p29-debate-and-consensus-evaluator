@@ -39,6 +39,34 @@ The UI derives the animation and the trail from these events and from the rounds
 by `UNIQUE (tenant_id, idempotency_key)` together with a request fingerprint. Schema is created at startup and
 mirrored in `deploy/init.sql`.
 
+## Matched strategy comparison
+
+The authenticated comparison API submits work through the same bounded `DebateRunner`
+task set as ordinary debates. `comparison.py` loads the versioned four-question teaching
+dataset and fingerprints it together with the scenario catalogue and corpus. A seed
+shuffles question order identically for all three strategies; it does not seed Azure
+model sampling or change scripted fixture opinions.
+
+- **Single agent:** proponent only, one round, threshold 1.
+- **Debate:** all three debaters, configured round bound and consensus threshold;
+  later rounds receive previous-round peer positions as untrusted content.
+- **Independent vote:** all three debaters, one round, the configured consensus
+  threshold, and no peer-position context.
+
+Every case uses the existing LangGraph and validated provider/debater implementations.
+Each strategy has one token allowance and one deadline for the entire dataset, not
+fresh allowances per question. Correctness counts all questions, including unanswered
+ones; disagreement uses observed valid final-round positions. Single-agent disagreement
+is zero by construction. Timeouts, dependency failures and unknown outcomes explicitly
+mark reported usage incomplete; cost is an estimate, not a billing guarantee.
+
+`comparisons_v1` persists tenant-scoped job state, request fingerprint and the final
+report, including per-case rounds/events. Concurrent same-key submissions replay one
+job; changed-body reuse conflicts. Startup reconciliation marks interrupted comparisons
+failed with `RUN_INTERRUPTED`. Comparison cases are not separate `debates_v1` rows or
+`debate_events_v1` streams. The UI reads comparison history/results through the documented
+API and shows animated scorecards and per-question evidence.
+
 ## Observability
 
 OpenTelemetry spans wrap each graph node and each event (`debate.node.*`, `debate.event.*`). Prometheus counters track

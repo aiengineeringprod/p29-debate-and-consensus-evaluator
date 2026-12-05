@@ -8,7 +8,7 @@ from uuid import UUID
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-JSON_COLUMNS = ("options", "limits", "usage", "rounds", "unresolved", "citations", "detail")
+JSON_COLUMNS = ("options", "limits", "usage", "rounds", "unresolved", "citations", "detail", "report")
 
 
 def _decode(row: Any) -> dict[str, Any]:
@@ -25,6 +25,47 @@ def _decode(row: Any) -> dict[str, Any]:
 class DebateStore:
     def __init__(self, engine: AsyncEngine):
         self.engine = engine
+
+    async def insert_comparison(self, row: dict[str, Any]) -> None:
+        async with self.engine.begin() as connection:
+            await connection.execute(text(
+                "INSERT INTO comparisons_v1 (id, tenant_id, caller_id, purpose, idempotency_key, fingerprint, "
+                "status, trace_id, created_at, updated_at) VALUES "
+                "(:id, :tenant_id, :caller_id, :purpose, :idempotency_key, :fingerprint, :status, "
+                ":trace_id, :created_at, :created_at)"
+            ), row)
+
+    async def find_comparison(self, tenant_id: str, key: str) -> dict[str, Any] | None:
+        async with self.engine.connect() as connection:
+            row = (await connection.execute(text(
+                "SELECT * FROM comparisons_v1 WHERE tenant_id = :tenant AND idempotency_key = :key"
+            ), {"tenant": tenant_id, "key": key})).first()
+        return _decode(row) if row else None
+
+    async def get_comparison(self, tenant_id: str, comparison_id: str) -> dict[str, Any] | None:
+        async with self.engine.connect() as connection:
+            row = (await connection.execute(text(
+                "SELECT * FROM comparisons_v1 WHERE tenant_id = :tenant AND id = CAST(:id AS uuid)"
+            ), {"tenant": tenant_id, "id": comparison_id})).first()
+        return _decode(row) if row else None
+
+    async def list_comparisons(self, tenant_id: str, limit: int) -> list[dict[str, Any]]:
+        async with self.engine.connect() as connection:
+            rows = (await connection.execute(text(
+                "SELECT * FROM comparisons_v1 WHERE tenant_id = :tenant ORDER BY created_at DESC LIMIT :limit"
+            ), {"tenant": tenant_id, "limit": limit})).all()
+        return [_decode(row) for row in rows]
+
+    async def update_comparison(
+        self, comparison_id: str, *, status: str, report: dict[str, Any] | None = None,
+        error_code: str | None = None, finished_at: datetime | None = None,
+    ) -> None:
+        async with self.engine.begin() as connection:
+            await connection.execute(text(
+                "UPDATE comparisons_v1 SET status = :status, report = CAST(:report AS jsonb), "
+                "error_code = :error, finished_at = :finished, updated_at = :now WHERE id = CAST(:id AS uuid)"
+            ), {"id": comparison_id, "status": status, "report": json.dumps(report) if report is not None else None,
+                "error": error_code, "finished": finished_at, "now": datetime.now(UTC)})
 
     async def insert_debate(self, row: dict[str, Any]) -> None:
         values = dict(row)
@@ -144,6 +185,10 @@ class DebateStore:
     async def reconcile_interrupted(self) -> int:
         """Debates that were queued or running when the process stopped cannot be resumed safely."""
         async with self.engine.begin() as connection:
+            await connection.execute(text(
+                "UPDATE comparisons_v1 SET status = 'failed', error_code = 'RUN_INTERRUPTED', "
+                "finished_at = :now, updated_at = :now WHERE status IN ('queued','running')"
+            ), {"now": datetime.now(UTC)})
             result = await connection.execute(
                 text(
                     "UPDATE debates_v1 SET status = 'failed', termination_reason = 'internal_failure', "

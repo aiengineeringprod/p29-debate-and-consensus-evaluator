@@ -9,6 +9,7 @@ import DebateStage, { RoundTimeline } from "./DebateStage";
 import Knowledge from "./Knowledge";
 import Quiz from "./Quiz";
 import BookLink from "./BookLink";
+import Comparison from "./Comparison";
 import {
   budgetMeters, describeDebate, eventsOfKind, formatFlag, formatMs, formatReason, formatStatus, inRange, KIND_LABELS,
   shortId, validatePurpose, validateQuestion, verdictHeadline,
@@ -255,7 +256,7 @@ export default function App() {
     className={`nav-item ${page === label ? "active" : ""} ${sub ? "sub" : ""}`}
     aria-current={page === label ? "page" : undefined} onClick={() => setPage(label)}>
     <Icon size={17} /><span>{label}</span>{page === label && <span className="nav-indicator" />}</button>;
-  const knowledgeIcons: LucideIcon[] = [BookOpen, Code2, Layers, BookOpen, Braces];
+  const knowledgeIcons: LucideIcon[] = [BookOpen, BookOpen, Code2, Layers, BookOpen, Braces];
 
   return <div className="app-shell">
     <aside className="sidebar">
@@ -263,7 +264,7 @@ export default function App() {
       <div className="project-switch"><span className="project-icon">29</span><div>Debate and Consensus<small>Volume 05 / Project 29</small></div><ChevronRight size={15} /></div>
       <nav aria-label="Main navigation">
         <span className="nav-label">WORKSPACE</span>
-        {nav("Debate Lab", Users)}{nav("Debates", ListTree)}{nav("Operations", Activity)}
+        {nav("Debate Lab", Users)}{nav("Strategy Comparison", Layers)}{nav("Debates", ListTree)}{nav("Operations", Activity)}
         <span className="nav-label knowledge-label"><BookOpen size={13} /> KNOWLEDGE BASE</span>
         {KNOWLEDGE_PAGES.map((label, index) => nav(label, knowledgeIcons[index], true))}
       </nav>
@@ -288,6 +289,8 @@ export default function App() {
           <button className="primary" disabled={busy}>{busy ? "Connecting..." : "Connect"}</button>
         </form>}
 
+        {page === "Strategy Comparison" && session && <Comparison api={api} session={session} onError={setError} />}
+        {page === "Strategy Comparison" && !session && <p className="notice">Connect to run or inspect comparisons.</p>}
         {page === "Debate Lab" && <section className="fade-in">
           <div className="page-title"><div><span className="eyebrow">PROJECT 29 / DEBATE</span><h1>Three debaters. One score. A bounded verdict.</h1>
             <p>Each round the debaters take positions, the scorer measures agreement, and the debate either reaches consensus or ends at the round limit with its disagreements listed.</p></div>

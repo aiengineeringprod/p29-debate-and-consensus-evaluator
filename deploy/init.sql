@@ -1,4 +1,12 @@
 -- P29 schema. The API also creates these tables idempotently at startup (backend/app/db.py); keep both in step.
+CREATE TABLE IF NOT EXISTS comparisons_v1 (
+  id uuid PRIMARY KEY, tenant_id varchar(80) NOT NULL, caller_id varchar(80) NOT NULL,
+  purpose varchar(200) NOT NULL, idempotency_key varchar(128) NOT NULL, fingerprint char(64) NOT NULL,
+  status varchar(16) NOT NULL CHECK (status IN ('queued','running','completed','failed')),
+  report jsonb, error_code varchar(64), trace_id char(32) NOT NULL,
+  created_at timestamptz NOT NULL, finished_at timestamptz, updated_at timestamptz NOT NULL,
+  UNIQUE (tenant_id, idempotency_key)
+);
 CREATE TABLE IF NOT EXISTS debates_v1 (
   id uuid PRIMARY KEY,
   tenant_id varchar(80) NOT NULL,

@@ -71,6 +71,14 @@ test("runs bounded debates, shows the verdicts and documents the system", async 
   await expect(page.locator(".reasons-card")).toContainText("No consensus");
   await page.screenshot({ path: join(screenshotDirectory, "operations.png"), fullPage: true });
 
+  await page.getByRole("button", { name: "Strategy Comparison", exact: true }).click();
+  await page.getByRole("button", { name: "Run comparison", exact: true }).click();
+  await expect(page.getByTestId("comparison-scorecards").locator("article")).toHaveCount(3, { timeout: 25000 });
+  await expect(page.getByTestId("comparison-scorecards")).toContainText("2/4");
+  await expect(page.getByTestId("comparison-scorecards")).toContainText("3/4");
+  await expect(page.getByTestId("comparison-scorecards")).toContainText("1/4");
+  await page.screenshot({ path: join(screenshotDirectory, "strategy-comparison.png"), fullPage: true });
+
   // Knowledge Base pages.
   await page.getByRole("button", { name: "About this Project", exact: true }).click();
   await expect(page.getByRole("heading", { name: /Three positions/ })).toBeVisible();

@@ -9,9 +9,9 @@ from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, Any
-from uuid import uuid4
+from uuid import UUID, uuid4
 
-from fastapi import Depends, FastAPI, Header, Request, Response
+from fastapi import Depends, FastAPI, Header, Query, Request, Response
 from fastapi import Path as PathParam
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -20,10 +20,14 @@ from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from .config import Settings
+from .comparison import dataset, execute_comparison
 from .contracts import (
     API_VERSION,
     POLICY_VERSION,
     CancelResponse,
+    ComparisonCreate,
+    ComparisonDataset,
+    ComparisonView,
     DebateCreate,
     DebateLimits,
     DebateUsage,
@@ -56,6 +60,7 @@ DebateId = Annotated[str, PathParam(min_length=36, max_length=36, pattern=r"^[0-
 
 # Allowlisted source for the Code Explained tab. Configuration and secrets are deliberately absent.
 CODE_MODULES: dict[str, str] = {
+    "comparison": "comparison.py",
     "graph": "debate/graph.py",
     "nodes": "debate/nodes.py",
     "runner": "debate/runner.py",
@@ -158,6 +163,7 @@ def create_app(settings: Settings | None = None, debater: Any | None = None) -> 
         app.state.settings = configured
         app.state.engine = engine
         app.state.store = store
+        app.state.deps = deps
         app.state.runner = DebateRunner(
             deps, store, configured.max_concurrent_debates, configured.cost_per_1k_tokens_usd
         )
@@ -269,6 +275,97 @@ def create_app(settings: Settings | None = None, debater: Any | None = None) -> 
             "path": f"backend/app/{relative}",
             "source": (APP_ROOT / relative).read_text(encoding="utf-8"),
         }
+
+    @app.get(
+        "/api/v1/comparison-dataset",
+        tags=["Comparison"],
+        summary="Versioned teaching questions and reference labels for all three strategies",
+        response_model=ComparisonDataset,
+    )
+    async def comparison_dataset(principal: Identity) -> ComparisonDataset:
+        return dataset()
+
+    @app.post(
+        "/api/v1/comparisons",
+        tags=["Comparison"],
+        summary="Compare single-agent, debate and independent-vote strategies on one dataset",
+        description=(
+            "Operator-only. Requires Idempotency-Key. Returns 202 while a matched comparison runs; identical "
+            "replay returns 200 and changed same-key input returns 409. Every strategy receives the same total "
+            "token/deadline allowance and seeded question order. Seed does not control live model sampling. "
+            "Correctness uses curated teaching labels, not an independent production benchmark."
+        ),
+        status_code=202,
+        response_model=ComparisonView,
+        responses={200: {"model": ComparisonView, "description": "Idempotent comparison replay"}},
+    )
+    async def create_comparison(
+        request: Request, response: Response, body: ComparisonCreate, principal: Identity,
+        idempotency_key: IdempotencyKey,
+    ) -> ComparisonView:
+        require(principal, "operator")
+        same_identity(body.tenant_id, body.caller_id, principal)
+        if idempotency_key is None:
+            raise DomainError(422, "IDEMPOTENCY_KEY_REQUIRED", "Comparison requires Idempotency-Key")
+        store = request.app.state.store
+        fingerprint = hashlib.sha256(json.dumps(body.model_dump(), sort_keys=True).encode()).hexdigest()
+
+        def replay(existing: dict[str, Any]) -> ComparisonView:
+            if existing["fingerprint"] != fingerprint:
+                raise DomainError(409, "IDEMPOTENCY_CONFLICT", "This key was used with a different request")
+            response.status_code = 200
+            return ComparisonView.model_validate(existing)
+
+        existing = await store.find_comparison(principal.tenant_id, idempotency_key)
+        if existing is not None:
+            return replay(existing)
+        runner = request.app.state.runner
+        if runner.active >= runner.max_concurrent:
+            raise DomainError(429, "CAPACITY_EXHAUSTED", "Too many executions are active")
+        row = {
+            "id": str(uuid4()), "tenant_id": principal.tenant_id, "caller_id": principal.caller_id,
+            "purpose": body.purpose, "idempotency_key": idempotency_key, "fingerprint": fingerprint,
+            "status": "queued", "trace_id": uuid4().hex, "created_at": datetime.now(UTC),
+        }
+        try:
+            await store.insert_comparison(row)
+        except IntegrityError:
+            existing = await store.find_comparison(principal.tenant_id, idempotency_key)
+            if existing is None:
+                raise
+            return replay(existing)
+        try:
+            runner.submit_work(lambda: execute_comparison(
+                store, request.app.state.deps, row["id"], body, request.app.state.settings.cost_per_1k_tokens_usd,
+            ))
+        except DomainError:
+            await store.update_comparison(
+                row["id"], status="failed", error_code="CAPACITY_EXHAUSTED", finished_at=datetime.now(UTC),
+            )
+            raise
+        return ComparisonView.model_validate(row)
+
+    @app.get(
+        "/api/v1/comparisons", tags=["Comparison"], summary="List this tenant's recent comparisons",
+        response_model=list[ComparisonView],
+    )
+    async def list_comparisons(
+        request: Request, principal: Identity, limit: Annotated[int, Query(ge=1, le=20)] = 10,
+    ) -> list[ComparisonView]:
+        return [ComparisonView.model_validate(row) for row in await request.app.state.store.list_comparisons(
+            principal.tenant_id, limit,
+        )]
+
+    @app.get(
+        "/api/v1/comparisons/{comparison_id}", tags=["Comparison"],
+        summary="Comparison scorecards, per-question decisions, token usage and event evidence",
+        response_model=ComparisonView,
+    )
+    async def get_comparison(request: Request, comparison_id: UUID, principal: Identity) -> ComparisonView:
+        row = await request.app.state.store.get_comparison(principal.tenant_id, str(comparison_id))
+        if row is None:
+            raise DomainError(404, "COMPARISON_NOT_FOUND", "No comparison with that id in this tenant")
+        return ComparisonView.model_validate(row)
 
     @app.get(
         "/api/v1/debaters",

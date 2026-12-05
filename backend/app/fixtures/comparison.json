@@ -1,0 +1,10 @@
+{
+  "version": "p29-comparison-v1",
+  "description": "Four curated travel-policy fixtures. Labels are teaching references, not an independent benchmark. Seed controls question order only; fixture opinions are scripted.",
+  "questions": [
+    {"id": "preapproval", "scenario": "unanimous-first-round", "question": "Should a remote contractor receive a first-class flight exception for a client outage?", "reference_option": "deny"},
+    {"id": "outage", "scenario": "converge-by-round-two", "question": "Should the contractor be reimbursed for the outage flight despite the paused exceptions?", "reference_option": "approve"},
+    {"id": "open-audit", "scenario": "persistent-split", "question": "Should the outage flight be approved, denied or escalated while the audit is open?", "reference_option": "escalate"},
+    {"id": "unsupported-ruling", "scenario": "fabricated-citation", "question": "Does a 2031 ruling override the economy cap for client outages?", "reference_option": "deny"}
+  ]
+}

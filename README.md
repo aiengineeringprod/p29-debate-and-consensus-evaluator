@@ -17,11 +17,42 @@ curl -s http://127.0.0.1:5229/api/v1/session -H "X-API-Key: $(grep ^P29_OPERATOR
 - Readiness: http://127.0.0.1:5229/health/ready (proxied)
 - Tests in containers: `docker compose --profile test run --rm tests` and `docker compose --profile test run --rm ui-tests`
 
-**Status:** Docker Compose was **not run** in this build. `docker info` did not respond, and Docker was not restarted,
-as instructed. The compose file was written and reviewed, but not executed. Verification was native; see
+**Historical status:** The initial build used native verification because Docker was unresponsive.
+This historical statement does not describe later Compose campaigns; see
 [docs/verification.md](docs/verification.md).
 
+## Matched strategy comparison
+
+Open **Strategy Comparison** after connecting. It evaluates the same four versioned teaching questions with:
+
+- **Single agent:** one validated proponent response, no peer context.
+- **Debate:** all three roles, previous-round peer context, and the configured round cap.
+- **Independent vote:** one isolated response per role, no peer context or later-round revisions.
+
+Every strategy receives the same total token allowance and deadline for the entire dataset.
+The seed controls question order only, not live Azure model sampling. Dataset fingerprints include
+reference labels, scenario scripts and the shared evidence corpus.
+
+Correctness is the fraction of all questions whose final decision matches the curated reference label;
+missing/failed answers count as incorrect. Disagreement is the fraction of observed questions with
+more than one distinct valid final-round position. Single-agent disagreement is necessarily zero.
+Reported token counts and estimated costs are not billing guarantees; failed calls flag incomplete usage.
+The fixture scripts intentionally illustrate different outcomes, not an independent quality benchmark.
+
+| API | Contract |
+| --- | --- |
+| `GET /api/v1/comparison-dataset` | Version, questions and teaching reference labels |
+| `POST /api/v1/comparisons` | Operator-only; requires `Idempotency-Key`; 202 queued, 200 replay, 409 changed-body conflict |
+| `GET /api/v1/comparisons?limit=10` | Tenant-scoped persisted history; limit 1-20 |
+| `GET /api/v1/comparisons/{id}` | Three scorecards, per-question outcomes, usage and event evidence; foreign IDs return 404 |
+
+Swagger and the UI's live API Explorer document these operations. Code Explained includes the
+comparison evaluator. Persistence is additive: startup creates `comparisons_v1` without deleting
+existing debates or volumes. Interrupted comparisons become failed with `RUN_INTERRUPTED`.
+
 ## Screenshots
+
+![Matched strategy comparison](docs/screenshots/strategy-comparison.png)
 
 | Debate Lab: split debate, no consensus | Animated debate: convergence in round two |
 |---|---|
@@ -128,7 +159,7 @@ node node_modules/@playwright/test/cli.js test
 
 - Live Azure OpenAI was **not verified**. The debaters run from the scripted fixture by default.
 - Debates are not resumed after a restart; they are marked `failed` with `RUN_INTERRUPTED`.
-- No independent-vote or single-agent baseline comparison yet (the PRD mentions it as a strategy comparison).
+- Comparison labels are curated fixtures; no independent human or live Azure quality benchmark is claimed.
 - No load test. The latency figures come from short local runs only.
 - No authentication beyond static API keys, no key rotation, no per-tenant quotas.
 - Azure deployment is a Bicep template that was not deployed.

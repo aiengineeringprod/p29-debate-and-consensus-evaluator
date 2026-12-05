@@ -1,8 +1,11 @@
 # Verification
 
-Run date: 2026-12-03. Environment: macOS (Darwin 27), Python 3.14, Node 26, native PostgreSQL 17 on 127.0.0.1:55453.
+Latest verification: the **2026-12-05 fixture Compose run passed 115 backend, 26 frontend and 2 browser tests**.
+See the comparison run below; the original native evidence is preserved separately.
 
-## Results
+Historical run date: 2026-12-03. Environment: macOS (Darwin 27), Python 3.14, Node 26, native PostgreSQL 17 on 127.0.0.1:55453.
+
+## Historical native-run results
 
 | Check | Result |
 |---|---|
@@ -51,7 +54,7 @@ Vite production build ran in the project folder and passed.
 | Quiz: at least 7 questions per track, 4 tracks | `frontend/src/Quiz.test.tsx` (4 tracks, 7 or more each) |
 | Animated debate UI | `frontend/src/DebateStage.tsx`; screenshot `animated-debate.png`; reduced motion shows all rounds at once |
 
-## Not verified
+## Historical native-run limitations
 
 - Docker Compose: not run; no image was built; `compose config` was not validated.
 - Live Azure OpenAI: not reachable; the `AzureOpenAIDebater` path is untested against the service.
@@ -60,3 +63,49 @@ Vite production build ran in the project folder and passed.
 - Load and latency: no load test. Latency figures come only from the short local runs.
 - OTLP trace export and Prometheus scraping: not connected to a collector.
 - Lint (`ruff`): configured in `pyproject.toml` but not run in this build.
+
+## Fixture Compose comparison run (2026-12-05)
+
+Repeat the portable run from the project folder:
+
+```bash
+python3 .github/scripts/compose_ci.py --project-id p29 --browser
+```
+
+The portfolio harness ran this same verifier with browser checks enabled and retained
+[JSON evidence](../../../quality/ci-checks/p29-comparison/results.json) and redacted logs.
+It used newly generated fixture credentials and an isolated Compose namespace; existing
+databases and volumes were not migrated or deleted. The source digest was checked before
+and after execution:
+
+```text
+44aa8b6b97e0376435d3297980d01045928d4d35ab343d87cae07f43d0bf9aa6
+```
+
+| Check | Result |
+|---|---|
+| Compose configuration, image builds and readiness | passed |
+| Backend pytest, complete suite | **115 passed** |
+| Frontend Vitest, complete suite | **26 passed** |
+| TypeScript and Vite production build, in container | passed |
+| HTTP readiness, OpenAPI and Swagger | passed; **16 paths** |
+| Playwright, full app flow and phone-width usability | **2 passed** |
+| Owned Compose stack/volume cleanup | passed |
+| Screenshots | **13 captured**, copied into `docs/screenshots/` |
+| New comparison Python files, Ruff format/check | passed |
+
+The API snapshot was exported from the validated backend image. The
+[comparison screenshot](screenshots/strategy-comparison.png) shows the three scorecards:
+single-agent **2/4**, debate **3/4**, independent vote **1/4**. These are scripted teaching
+fixtures, not an independent benchmark or a claim about live-model quality.
+
+Focused new tests cover matched dataset/seed/order, exact scores, token accounting,
+isolated first-round votes versus later debate peer context, insufficient budgets,
+one shared deadline per strategy, incomplete timeout usage, concurrency-safe idempotency,
+identity/role/tenant enforcement, request rejection and navigation rendering.
+Comparison case events and results are persisted in the comparison report.
+
+This was a working-tree run, **not a clean-checkout or hosted Actions run**.
+No live Azure model calls, Azure deployment, external telemetry export, load testing or
+process-kill recovery test was performed. Existing historical limitations remain unless
+explicitly superseded above. Acceptance checkboxes remain unchecked.

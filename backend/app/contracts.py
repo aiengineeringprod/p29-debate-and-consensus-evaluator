@@ -15,6 +15,9 @@ POLICY_VERSION = "consensus-policy-2026.12-v1"
 TENANT_PATTERN = r"^[A-Za-z0-9._-]{1,80}$"
 CALLER_PATTERN = r"^[A-Za-z0-9._@-]{1,80}$"
 MAX_ROUNDS_CAP = 5
+COMPARISON_VERSION = "p29-comparison-v1"
+Strategy = Literal["single_agent", "debate", "independent_vote"]
+STRATEGIES: tuple[Strategy, ...] = ("single_agent", "debate", "independent_vote")
 
 
 class Role(StrEnum):
@@ -262,3 +265,85 @@ class CancelResponse(BaseModel):
     debate_id: str
     cancel_requested: bool
     status: str
+
+
+class ComparisonCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    tenant_id: str = Field(pattern=TENANT_PATTERN)
+    caller_id: str = Field(pattern=CALLER_PATTERN)
+    purpose: str = Field(min_length=5, max_length=200)
+    dataset_version: Literal["p29-comparison-v1"] = COMPARISON_VERSION
+    seed: int = Field(default=29, ge=0, le=2147483647, strict=True)
+    max_rounds: int = Field(default=3, ge=1, le=MAX_ROUNDS_CAP)
+    consensus_threshold: float = Field(default=0.66, ge=0.5, le=1)
+    token_budget: int = Field(default=20000, ge=500, le=20000, description="Total token allowance per strategy across all questions.")
+    deadline_seconds: float = Field(default=10, ge=1, le=30, description="Wall-clock allowance per strategy across all questions.")
+    max_retries: int = Field(default=2, ge=0, le=3)
+
+
+class ComparisonQuestion(BaseModel):
+    id: str
+    scenario: str
+    question: str
+    reference_option: str
+
+
+class ComparisonDataset(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    version: Literal["p29-comparison-v1"]
+    description: str
+    questions: list[ComparisonQuestion] = Field(min_length=1, max_length=8)
+
+
+class ComparisonCase(BaseModel):
+    question_id: str
+    reference_option: str
+    option: str | None
+    correct: bool
+    status: Literal["completed", "failed"]
+    termination_reason: TerminationReason
+    disagreement: bool | None
+    usage: DebateUsage
+    usage_complete: bool
+    latency_ms: float = Field(ge=0)
+    rounds: list[RoundView]
+    events: list[EventView]
+
+
+class StrategyScorecard(BaseModel):
+    strategy: Strategy
+    questions: int
+    correct: int
+    correctness: float = Field(ge=0, le=1)
+    disagreement_questions: int
+    observed_questions: int
+    disagreement_rate: float | None = Field(default=None, ge=0, le=1)
+    failed_questions: int
+    reported_tokens: int = Field(ge=0)
+    usage_complete: bool
+    estimated_cost_usd: float = Field(ge=0)
+    cases: list[ComparisonCase]
+
+
+class ComparisonReport(BaseModel):
+    dataset_version: str
+    dataset_sha256: str
+    provider: str
+    seed: int
+    seed_scope: Literal["question_order_only"] = "question_order_only"
+    question_order: list[str]
+    settings: ComparisonCreate
+    scorecards: list[StrategyScorecard] = Field(min_length=3, max_length=3)
+
+
+class ComparisonView(BaseModel):
+    id: str
+    tenant_id: str
+    caller_id: str
+    purpose: str
+    status: Literal["queued", "running", "completed", "failed"]
+    report: ComparisonReport | None = None
+    error_code: str | None = None
+    trace_id: str
+    created_at: datetime
+    finished_at: datetime | None = None

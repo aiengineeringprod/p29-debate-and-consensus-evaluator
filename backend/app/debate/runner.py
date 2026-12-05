@@ -4,6 +4,7 @@ import asyncio
 import hashlib
 import logging
 import time
+from collections.abc import Callable, Coroutine
 from datetime import UTC, datetime
 from typing import Any
 
@@ -41,11 +42,19 @@ class DebateRunner:
         return len(self._tasks)
 
     def submit(self, row: dict[str, Any], question: str, scenario: dict[str, Any]) -> None:
+        self.submit_work(lambda: self._execute(row, question, scenario))
+
+    def submit_work(self, factory: Callable[[], Coroutine[Any, Any, None]]) -> None:
         if self.active >= self.max_concurrent:
             raise DomainError(429, "CAPACITY_EXHAUSTED", "Too many debates are active. Retry after one finishes.")
-        task = asyncio.create_task(self._execute(row, question, scenario))
+        task = asyncio.create_task(factory())
         self._tasks.add(task)
-        task.add_done_callback(self._tasks.discard)
+        task.add_done_callback(self._finished)
+
+    def _finished(self, task: asyncio.Task) -> None:
+        self._tasks.discard(task)
+        if not task.cancelled() and task.exception() is not None:
+            logger.error("background_execution_failed", exc_info=task.exception())
 
     async def cancel_all(self) -> None:
         for task in list(self._tasks):

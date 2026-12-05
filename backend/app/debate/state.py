@@ -2,8 +2,11 @@
 
 from typing import Any, TypedDict
 
+from ..contracts import Strategy
+
 
 class DebateState(TypedDict, total=False):
+    strategy: Strategy
     debate_id: str
     tenant_id: str
     caller_id: str

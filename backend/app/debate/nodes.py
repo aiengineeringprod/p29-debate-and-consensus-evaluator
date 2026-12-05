@@ -212,14 +212,15 @@ def make_round_node(deps: DebateDeps) -> Node:
         await emit.emit("round", "moderator", f"round {round_no}", "recorded",
                         f"Round {round_no} of {state['limits']['max_rounds']} opened")
         peers: list[dict[str, Any]] = []
-        if state["rounds"]:
+        if state["rounds"] and state.get("strategy", "debate") == "debate":
             peers = [
                 {"debater": p["debater"], "option": p["option"] if p["status"] == "valid" else None,
                  "citations": p["citations"]}
                 for p in state["rounds"][-1]["positions"]
             ]
         positions: list[dict[str, Any]] = []
-        for spec in DEBATERS:
+        specs = DEBATERS[:1] if state.get("strategy") == "single_agent" else DEBATERS
+        for spec in specs:
             payload, halt = await _ask(deps, state, emit, usage, spec, round_no, peers)
             if halt is not None:
                 return {"seq": emit.seq, "usage": usage, "terminal": halt, "next": "finish"}

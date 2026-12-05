@@ -2,6 +2,7 @@ import { ArrowRight, BookOpen, CheckCircle2, Code2, Gauge, Layers, ShieldCheck }
 import { glossary, tools } from "./knowledge-data";
 
 export const CODE_TABS: [string, string][] = [
+  ["comparison", "Matched dataset, isolated single-agent/vote baselines, shared budgets and reference-label scorecards"],
   ["graph", "LangGraph wiring: debate_round, score_round and finish, with the conditional edges between them"],
   ["nodes", "Round, debater attempt, consensus scoring and finish nodes: budgets, retries and events"],
   ["runner", "Debate execution, hard deadline guard and the final persisted verdict"],
